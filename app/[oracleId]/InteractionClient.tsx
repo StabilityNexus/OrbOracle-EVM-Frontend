@@ -518,6 +518,16 @@ export default function OracleInteractionPage() {
     const value = Number(weightTokenDecimalsData)
     return Number.isFinite(value) ? value : 18
   }, [weightTokenDecimalsData])
+  // The number input accepts values like 1e5, which parseUnits rejects.
+  // Parse once here so render never throws on that input.
+  const parsedDepositAmount = useMemo(() => {
+    if (!depositAmount) return null
+    try {
+      return parseUnits(depositAmount, weightTokenDecimals)
+    } catch {
+      return null
+    }
+  }, [depositAmount, weightTokenDecimals])
   const weightTokenAddressString = useMemo(() => (weightTokenAddress ? String(weightTokenAddress) : "—"), [weightTokenAddress])
   const canCopyWeightTokenAddress = useMemo(
     () => weightTokenAddressString.startsWith("0x") && weightTokenAddressString.length === 42,
@@ -781,7 +791,7 @@ export default function OracleInteractionPage() {
       return
     }
 
-    if (!depositAmount || isNaN(parseFloat(depositAmount)) || parseFloat(depositAmount) <= 0) {
+    if (parsedDepositAmount === null || parsedDepositAmount <= BigInt(0)) {
       toast({
         title: "Invalid Amount",
         description: "Please enter a valid amount to approve.",
@@ -792,8 +802,8 @@ export default function OracleInteractionPage() {
 
     try {
       setIsApproving(true)
-      const amount = parseUnits(depositAmount, weightTokenDecimals)
-      
+      const amount = parsedDepositAmount
+
       writeContract({
         address: weightTokenAddress as `0x${string}`,
         abi: erc20Abi,
@@ -826,7 +836,7 @@ export default function OracleInteractionPage() {
       return
     }
 
-    if (!depositAmount || isNaN(parseFloat(depositAmount)) || parseFloat(depositAmount) <= 0) {
+    if (parsedDepositAmount === null || parsedDepositAmount <= BigInt(0)) {
       toast({
         title: "Invalid Amount",
         description: "Please enter a valid amount to deposit.",
@@ -835,7 +845,7 @@ export default function OracleInteractionPage() {
       return
     }
 
-    const amount = parseUnits(depositAmount, weightTokenDecimals)
+    const amount = parsedDepositAmount
     const allowance = tokenAllowanceData ? BigInt(tokenAllowanceData as bigint) : BigInt(0)
     
     if (allowance < amount) {
@@ -1534,7 +1544,7 @@ export default function OracleInteractionPage() {
                   </div>
 
                   {(() => {
-                    const amount = depositAmount ? parseUnits(depositAmount, weightTokenDecimals) : BigInt(0)
+                    const amount = parsedDepositAmount ?? BigInt(0)
                     const allowance = tokenAllowanceData ? BigInt(tokenAllowanceData as bigint) : BigInt(0)
                     const needsApproval = amount > allowance
 
@@ -1542,7 +1552,7 @@ export default function OracleInteractionPage() {
                       return (
                         <button 
                           onClick={handleApproveTokens} 
-                          disabled={isApproving || isPending || isConfirming || !depositAmount || !isConnected}
+                          disabled={isApproving || isPending || isConfirming || parsedDepositAmount === null || !isConnected}
                           className="w-full h-12 rounded-xl bg-white text-black hover:bg-zinc-200 font-mono text-xs font-semibold tracking-wider active:scale-[0.98] transition-all flex items-center justify-center space-x-2 disabled:opacity-40"
                         >
                           {(isApproving || isPending || isConfirming) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle className="h-3.5 w-3.5" />}
@@ -1553,7 +1563,7 @@ export default function OracleInteractionPage() {
                       return (
                         <button 
                           onClick={handleDepositTokens} 
-                          disabled={isDepositing || isPending || isConfirming || !depositAmount || !isConnected}
+                          disabled={isDepositing || isPending || isConfirming || parsedDepositAmount === null || !isConnected}
                           className="w-full h-12 rounded-xl bg-white text-black hover:bg-zinc-200 font-mono text-xs font-semibold tracking-wider active:scale-[0.98] transition-all flex items-center justify-center space-x-2 disabled:opacity-40"
                         >
                           {(isDepositing || isPending || isConfirming) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wallet className="h-3.5 w-3.5" />}
