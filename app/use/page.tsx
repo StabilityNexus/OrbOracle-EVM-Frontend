@@ -11,13 +11,23 @@ import dynamic from "next/dynamic"
 
 const ParticleBackground = dynamic(() => import("@/components/ParticleBackground"), { ssr: false })
 
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"
+type FilterType = "all" | "base" | "composed"
+type StatusFilter = "all" | "active" | "inactive"
+type SortOption = "newest" | "oldest" | "name-asc" | "name-desc"
+
 export default function UsePage() {
   const [searchQuery, setSearchQuery] = useState("")
-  const [filterType, setFilterType] = useState<"all" | "base" | "composed">("all")
+  const [filterType, setFilterType] = useState<FilterType>("all")
   const [category, setCategory] = useState("all")
-  const [status, setStatus] = useState("all")
-  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "name-asc" | "name-desc">("newest")
+  const [status, setStatus] = useState<StatusFilter>("active")
+  const [sortBy, setSortBy] = useState<SortOption>("newest")
   const { oracles, loading, error } = useOracles()
+
+  const categories = useMemo(
+    () => Array.from(new Set(oracles.map((o) => o.category).filter(Boolean))),
+    [oracles]
+  )
 
   const filteredOracles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -26,16 +36,13 @@ export default function UsePage() {
       .filter((o) => {
         const matchSearch =
           !q ||
-          [o.name, o.description, o.address, o.token, o.creator, o.feedA, o.feedB].some((v) =>
-            v?.toLowerCase().includes(q)
-          )
+          [o.name, o.description, o.address, o.token, o.creator, o.feedA, o.feedB].some((v) => {
+            const val = v?.toLowerCase()
+            return !!val && val !== ZERO_ADDRESS && val.includes(q)
+          })
         const matchType =
           filterType === "all" || (filterType === "composed" ? !!o.isComposed : !o.isComposed)
-        const matchCat =
-          category === "all" ||
-          o.category?.toLowerCase().includes(category) ||
-          o.description?.toLowerCase().includes(category) ||
-          o.name?.toLowerCase().includes(category)
+        const matchCat = category === "all" || o.category === category
         const matchStatus = status === "all" || o.status === status
 
         return matchSearch && matchType && matchCat && matchStatus
@@ -53,7 +60,7 @@ export default function UsePage() {
     searchQuery && { label: `Search: "${searchQuery}"`, clear: () => setSearchQuery("") },
     filterType !== "all" && { label: `Type: ${filterType}`, clear: () => setFilterType("all") },
     category !== "all" && { label: `Category: ${category}`, clear: () => setCategory("all") },
-    status !== "all" && { label: `Status: ${status}`, clear: () => setStatus("all") },
+    status !== "active" && { label: `Status: ${status}`, clear: () => setStatus("active") },
     sortBy !== "newest" && { label: `Sort: ${sortBy}`, clear: () => setSortBy("newest") },
   ].filter(Boolean) as { label: string; clear: () => void }[]
 
@@ -61,7 +68,7 @@ export default function UsePage() {
     setSearchQuery("")
     setFilterType("all")
     setCategory("all")
-    setStatus("all")
+    setStatus("active")
     setSortBy("newest")
   }
 
@@ -126,13 +133,15 @@ export default function UsePage() {
                 </SelectTrigger>
                 <SelectContent className="bg-zinc-950 border-white/10 text-white font-mono text-xs">
                   <SelectItem value="all">All Categories</SelectItem>
-                  <SelectItem value="price">Price Feed</SelectItem>
-                  <SelectItem value="twap">TWAP</SelectItem>
-                  <SelectItem value="governance">Governance / Custom</SelectItem>
+                  {categories.map((cat) => (
+                    <SelectItem key={cat} value={cat}>
+                      {cat}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
 
-              <Select value={status} onValueChange={setStatus}>
+              <Select value={status} onValueChange={(v) => setStatus(v as StatusFilter)}>
                 <SelectTrigger className="h-8 px-3 rounded-full bg-zinc-900 border-white/10 text-white font-mono text-xs">
                   <SlidersHorizontal className="h-3 w-3 mr-1.5 opacity-60 text-primary" />
                   <SelectValue placeholder="Status" />
@@ -140,12 +149,11 @@ export default function UsePage() {
                 <SelectContent className="bg-zinc-950 border-white/10 text-white font-mono text-xs">
                   <SelectItem value="all">All Statuses</SelectItem>
                   <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="maintenance">Maintenance</SelectItem>
                   <SelectItem value="inactive">Inactive</SelectItem>
                 </SelectContent>
               </Select>
 
-              <Select value={sortBy} onValueChange={(v: any) => setSortBy(v)}>
+              <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortOption)}>
                 <SelectTrigger className="h-8 px-3 rounded-full bg-zinc-900 border-white/10 text-white font-mono text-xs">
                   <ArrowUpDown className="h-3 w-3 mr-1.5 opacity-60 text-primary" />
                   <SelectValue placeholder="Sort by" />
