@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useReadContract, useChainId, useConfig } from 'wagmi'
 import { readContract } from '@wagmi/core'
 import { OracleFactoryAbi } from '@/utils/abi/OracleFactory'
@@ -60,8 +60,7 @@ export function useOracles() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    async function fetchOracles() {
+  const fetchOracles = useCallback(async () => {
       try {
         setLoading(true)
         setError(null)
@@ -103,6 +102,7 @@ export function useOracles() {
 
         // Fetch details for standard oracles
         const oraclePromises = (oracleInfos || []).map(async (info: any, index: number) => {
+          let detailFetchFailed = false
           try {
             const [name, description, lastUpdated, lastTimestamp] = await Promise.all([
               readContract(config, {
@@ -110,25 +110,25 @@ export function useOracles() {
                 abi: OracleAbi,
                 functionName: 'name',
                 chainId: activeChainId,
-              }).catch(() => `Oracle ${index + 1}`),
+              }).catch(() => { detailFetchFailed = true; return `Oracle ${index + 1}` }),
               readContract(config, {
                 address: info.oracle as `0x${string}`,
                 abi: OracleAbi,
                 functionName: 'description',
                 chainId: activeChainId,
-              }).catch(() => 'No description available'),
+              }).catch(() => { detailFetchFailed = true; return 'No description available' }),
               readContract(config, {
                 address: info.oracle as `0x${string}`,
                 abi: OracleAbi,
                 functionName: 'lastUpdated',
                 chainId: activeChainId,
-              }).catch(() => BigInt(0)),
+              }).catch(() => { detailFetchFailed = true; return BigInt(0) }),
               readContract(config, {
                 address: info.oracle as `0x${string}`,
                 abi: OracleAbi,
                 functionName: 'lastTimestamp',
                 chainId: activeChainId,
-              }).catch(() => BigInt(0)),
+              }).catch(() => { detailFetchFailed = true; return BigInt(0) }),
             ])
 
             return {
@@ -139,7 +139,7 @@ export function useOracles() {
               token: info.token,
               creator: info.creator,
               category: 'Oracle Feed',
-              status: 'active' as const,
+              status: detailFetchFailed ? 'inactive' as const : 'active' as const,
               updateFrequency: '1min',
               accuracy: '99.9%',
               lastUpdate: new Date().toISOString(),
@@ -170,6 +170,7 @@ export function useOracles() {
 
         // Fetch details for composed oracles
         const composedPromises = (composedOracleInfos || []).map(async (info: any, index: number) => {
+          let detailFetchFailed = false
           try {
             const [lastUpdated, description] = await Promise.all([
               readContract(config, {
@@ -177,13 +178,13 @@ export function useOracles() {
                 abi: ComposedOracleAbi,
                 functionName: 'lastUpdated',
                 chainId: activeChainId,
-              }).catch(() => BigInt(0)),
+              }).catch(() => { detailFetchFailed = true; return BigInt(0) }),
               readContract(config, {
                 address: info.oracle as `0x${string}`,
                 abi: ComposedOracleAbi,
                 functionName: 'description',
                 chainId: activeChainId,
-              }).catch(() => ''),
+              }).catch(() => { detailFetchFailed = true; return '' }),
             ])
 
             return {
@@ -194,7 +195,7 @@ export function useOracles() {
               token: '0x0000000000000000000000000000000000000000',
               creator: info.creator,
               category: 'Oracle Feed',
-              status: 'active' as const,
+              status: detailFetchFailed ? 'inactive' as const : 'active' as const,
               updateFrequency: '1min',
               accuracy: '99.9%',
               lastUpdate: new Date().toISOString(),
@@ -255,19 +256,17 @@ export function useOracles() {
       } finally {
         setLoading(false)
       }
-    }
+  }, [chainId, config])
 
-    fetchOracles()
-  }, [chainId])
+  useEffect(() => {
+    void fetchOracles()
+  }, [fetchOracles])
 
   return {
     oracles,
     loading,
     error,
-    refetch: () => {
-      setLoading(true)
-      setError(null)
-    },
+    refetch: fetchOracles,
   }
 }
 
