@@ -20,9 +20,16 @@ export function OracleCard({ oracle }: OracleCardProps) {
       <div className="bg-zinc-950/70 border border-white/10 rounded-3xl p-6 sm:p-7 backdrop-blur-md shadow-2xl transition-all duration-300 hover:border-white/20 hover:-translate-y-1 flex flex-col justify-between space-y-6 h-full">
         <div className="flex items-start justify-between">
           <div className="flex-1 space-y-2">
-            <h3 className="text-xl font-medium tracking-tight text-white transition-colors group-hover:text-primary">
-              {oracle.name}
-            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-xl font-medium tracking-tight text-white transition-colors group-hover:text-primary">
+                {oracle.name}
+              </h3>
+              {oracle.status !== "active" && (
+                <span className="rounded-full border border-amber-400/20 bg-amber-400/10 px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-amber-200">
+                  {oracle.status === "inactive" ? "Details unavailable" : "Maintenance"}
+                </span>
+              )}
+            </div>
             <p className="text-sm text-muted-foreground leading-relaxed min-h-[40px] line-clamp-2">
               {oracle.description}
             </p>

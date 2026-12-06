@@ -20,9 +20,9 @@ export default function UsePage() {
   const [searchQuery, setSearchQuery] = useState("")
   const [filterType, setFilterType] = useState<FilterType>("all")
   const [category, setCategory] = useState("all")
-  const [status, setStatus] = useState<StatusFilter>("active")
+  const [status, setStatus] = useState<StatusFilter>("all")
   const [sortBy, setSortBy] = useState<SortOption>("newest")
-  const { oracles, loading, error } = useOracles()
+  const { oracles, loading, error, refetch } = useOracles()
 
   const categories = useMemo(
     () => Array.from(new Set(oracles.map((o) => o.category).filter(Boolean))),
@@ -60,7 +60,7 @@ export default function UsePage() {
     searchQuery && { label: `Search: "${searchQuery}"`, clear: () => setSearchQuery("") },
     filterType !== "all" && { label: `Type: ${filterType}`, clear: () => setFilterType("all") },
     category !== "all" && { label: `Category: ${category}`, clear: () => setCategory("all") },
-    status !== "active" && { label: `Status: ${status}`, clear: () => setStatus("active") },
+    status !== "all" && { label: `Status: ${status}`, clear: () => setStatus("all") },
     sortBy !== "newest" && { label: `Sort: ${sortBy}`, clear: () => setSortBy("newest") },
   ].filter(Boolean) as { label: string; clear: () => void }[]
 
@@ -68,7 +68,7 @@ export default function UsePage() {
     setSearchQuery("")
     setFilterType("all")
     setCategory("all")
-    setStatus("active")
+    setStatus("all")
     setSortBy("newest")
   }
 
@@ -80,7 +80,7 @@ export default function UsePage() {
         {/* Header */}
         <div className="mb-10 text-center space-y-4">
           <h1 className="text-4xl sm:text-5xl font-medium tracking-tight leading-tight text-white">
-            Active Oracle Registry
+            Oracle Registry
           </h1>
           <p className="text-muted-foreground text-sm max-w-xl mx-auto leading-relaxed">
             Query cryptographic oracles, sync signatures, and monitor active consensus verified on‑chain.
@@ -170,9 +170,20 @@ export default function UsePage() {
 
           {/* Active Chips & Counter */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs font-mono text-muted-foreground">
-            <span>
-              Showing <span className="text-white font-semibold">{filteredOracles.length}</span> of {oracles.length} feeds
-            </span>
+            <div className="flex items-center gap-3">
+              <span>
+                Showing <span className="text-white font-semibold">{filteredOracles.length}</span> of {oracles.length} feeds
+              </span>
+              <button
+                type="button"
+                onClick={() => void refetch()}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <RotateCcw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
+                {loading ? "Refreshing…" : "Refresh oracles"}
+              </button>
+            </div>
 
             {activeChips.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
@@ -208,6 +219,15 @@ export default function UsePage() {
             <Search className="h-10 w-10 mx-auto text-red-500 opacity-60" />
             <h3 className="text-lg font-medium text-white">Consensus Error</h3>
             <p className="text-xs text-muted-foreground">{error}</p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              disabled={loading}
+              className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs text-white hover:bg-white/10 disabled:opacity-50"
+            >
+              <RotateCcw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              Retry
+            </button>
           </div>
         ) : filteredOracles.length > 0 ? (
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-7xl mx-auto">
@@ -220,7 +240,7 @@ export default function UsePage() {
             <Search className="h-10 w-10 mx-auto opacity-30 text-white" />
             <h3 className="text-lg font-medium text-white">{oracles.length === 0 ? "No Oracles" : "No matches found"}</h3>
             <p className="text-xs text-muted-foreground">
-              {oracles.length === 0 ? "Be the first to deploy an oracle!" : "No oracles matched your active filters."}
+              {oracles.length === 0 ? "Be the first to deploy an oracle!" : "No oracles matched your current filters."}
             </p>
             <div className="pt-2">
               {oracles.length === 0 ? (
