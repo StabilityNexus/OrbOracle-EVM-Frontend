@@ -280,6 +280,7 @@ export function useOracle(oracleAddress: string, targetChainId?: number) {
 
   // Determine effective chain ID: targetChainId, currentChainId, or fallback to Sepolia (11155111)
   const effectiveChainId = targetChainId || (currentChainId && OracleFactories[currentChainId as keyof typeof OracleFactories] ? currentChainId : 11155111)
+  const readChainId = config.chains.some((chain) => chain.id === effectiveChainId) ? effectiveChainId : undefined
 
   useEffect(() => {
     async function fetchOracleDetails() {
@@ -304,6 +305,7 @@ export function useOracle(oracleAddress: string, targetChainId?: number) {
             address: oracleAddress as `0x${string}`,
             abi: ComposedOracleAbi,
             functionName: 'feedA',
+            chainId: readChainId,
           })
           feedA = fA as string
           isComposed = true
@@ -318,16 +320,19 @@ export function useOracle(oracleAddress: string, targetChainId?: number) {
                 address: oracleAddress as `0x${string}`,
                 abi: ComposedOracleAbi,
                 functionName: 'feedB',
+                chainId: readChainId,
               }),
               readContract(config, {
                 address: oracleAddress as `0x${string}`,
                 abi: ComposedOracleAbi,
                 functionName: 'invertResult',
+                chainId: readChainId,
               }),
               readContract(config, {
                 address: oracleAddress as `0x${string}`,
                 abi: ComposedOracleAbi,
                 functionName: 'defaultSampleSize',
+                chainId: readChainId,
               }),
             ])
             feedB = fB as string
@@ -343,21 +348,25 @@ export function useOracle(oracleAddress: string, targetChainId?: number) {
               address: feedA as `0x${string}`,
               abi: OracleAbi,
               functionName: 'name',
+              chainId: readChainId,
             }).catch(() => feedA.slice(0, 6) + '...' + feedA.slice(-4)),
             readContract(config, {
               address: feedB as `0x${string}`,
               abi: OracleAbi,
               functionName: 'name',
+              chainId: readChainId,
             }).catch(() => feedB.slice(0, 6) + '...' + feedB.slice(-4)),
             readContract(config, {
               address: oracleAddress as `0x${string}`,
               abi: ComposedOracleAbi,
               functionName: 'lastUpdated',
+              chainId: readChainId,
             }).catch(() => BigInt(0)),
             readContract(config, {
               address: oracleAddress as `0x${string}`,
               abi: ComposedOracleAbi,
               functionName: 'description',
+              chainId: readChainId,
             }).catch(() => ''),
           ])
 
@@ -366,13 +375,13 @@ export function useOracle(oracleAddress: string, targetChainId?: number) {
           let operation = 0
           let creator = '0x0000000000000000000000000000000000000000'
 
-          if (composedFactoryAddress) {
+          if (composedFactoryAddress && readChainId) {
             try {
               const composedOracleInfos = await readContract(config, {
                 address: composedFactoryAddress,
                 abi: ComposedOracleFactoryAbi,
                 functionName: 'allComposedOracles',
-                chainId: effectiveChainId,
+                chainId: readChainId,
               }) as any[]
 
               const matchingInfo = composedOracleInfos.find(
@@ -418,21 +427,25 @@ export function useOracle(oracleAddress: string, targetChainId?: number) {
               address: oracleAddress as `0x${string}`,
               abi: OracleAbi,
               functionName: 'name',
+              chainId: readChainId,
             }).catch(() => 'Unknown Oracle'),
             readContract(config, {
               address: oracleAddress as `0x${string}`,
               abi: OracleAbi,
               functionName: 'description',
+              chainId: readChainId,
             }).catch(() => 'No description available'),
             readContract(config, {
               address: oracleAddress as `0x${string}`,
               abi: OracleAbi,
               functionName: 'lastUpdated',
+              chainId: readChainId,
             }).catch(() => BigInt(0)),
             readContract(config, {
               address: oracleAddress as `0x${string}`,
               abi: OracleAbi,
               functionName: 'lastTimestamp',
+              chainId: readChainId,
             }).catch(() => BigInt(0)),
           ])
 

@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useOracle } from "@/hooks/useOracles"
 import { useToast } from "@/hooks/use-toast"
+import { ToastAction } from "@/components/ui/toast"
 import { OracleAbi } from "@/utils/abi/Oracle"
 import {
   ArrowLeft,
@@ -32,8 +33,16 @@ import {
   History,
   Database,
   CheckCircle,
+  AlertTriangle,
 } from "lucide-react"
-import { useAccount, useWriteContract, useReadContract, useWaitForTransactionReceipt, usePublicClient } from "wagmi"
+import {
+  useAccount,
+  useWriteContract,
+  useReadContract,
+  useWaitForTransactionReceipt,
+  usePublicClient,
+  useSwitchChain,
+} from "wagmi"
 import { parseUnits, formatUnits, erc20Abi, BaseError } from "viem"
 
 function isHexAddress(value: string | null): value is `0x${string}` {
@@ -106,7 +115,8 @@ export default function OracleInteractionPage() {
   const oracleParam = search.get("oracle")
   const chainIdParam = search.get("chainId")
   const { toast } = useToast()
-  const { address: userAddress, isConnected } = useAccount()
+  const { address: userAddress, isConnected, chainId: connectedChainId } = useAccount()
+  const { chains, switchChain, isPending: isSwitchingChain, error: switchChainError, reset: resetSwitchChain } = useSwitchChain()
 
   // Form states
   const [submitValue, setSubmitValue] = useState("")
@@ -192,6 +202,18 @@ export default function OracleInteractionPage() {
   const chainId = chainIdParam ? Number(chainIdParam) : undefined
   const chainIdValid = chainId !== undefined && Number.isFinite(chainId) && chainId > 0
   const publicClient = usePublicClient({ chainId })
+  const targetChain = chains.find((chain) => chain.id === chainId)
+  const connectedChain = chains.find((chain) => chain.id === connectedChainId)
+  const targetChainName = targetChain?.name ?? `chain ${chainId}`
+  const connectedChainName = connectedChain?.name ?? `chain ${connectedChainId}`
+  const readChainId = targetChain?.id
+  const isWrongNetwork = isConnected && chainIdValid && connectedChainId !== chainId
+
+  useEffect(() => {
+    if (!isWrongNetwork) {
+      resetSwitchChain()
+    }
+  }, [isWrongNetwork, resetSwitchChain])
 
   const { oracle, loading: oracleLoading, error: oracleError } = useOracle(oracleAddress || "", chainId)
 
@@ -206,21 +228,24 @@ export default function OracleInteractionPage() {
     address: oracleAddress || undefined,
     abi: OracleAbi,
     functionName: 'WEIGHT_TOKEN',
-    query: { enabled: !!oracleAddress && !oracle?.isComposed }
+    chainId: readChainId,
+    query: { enabled: !!oracleAddress && !!readChainId && !oracle?.isComposed }
   })
 
   const { data: weightTokenSymbolData } = useReadContract({
     address: (weightTokenAddress as `0x${string}`) || undefined,
     abi: erc20Abi,
     functionName: 'symbol',
-    query: { enabled: !!weightTokenAddress && !oracle?.isComposed }
+    chainId: readChainId,
+    query: { enabled: !!weightTokenAddress && !!readChainId && !oracle?.isComposed }
   })
 
   const { data: weightTokenDecimalsData } = useReadContract({
     address: (weightTokenAddress as `0x${string}`) || undefined,
     abi: erc20Abi,
     functionName: 'decimals',
-    query: { enabled: !!weightTokenAddress && !oracle?.isComposed }
+    chainId: readChainId,
+    query: { enabled: !!weightTokenAddress && !!readChainId && !oracle?.isComposed }
   })
 
   // Read user's locked tokens (for governance operations)
@@ -229,7 +254,8 @@ export default function OracleInteractionPage() {
     abi: OracleAbi,
     functionName: 'lockedTokens',
     args: userAddress ? [userAddress] : undefined,
-    query: { enabled: !!oracleAddress && !!userAddress && !oracle?.isComposed }
+    chainId: readChainId,
+    query: { enabled: !!oracleAddress && !!userAddress && !!readChainId && !oracle?.isComposed }
   })
 
   // Read user's unlocked tokens (available for withdrawal)
@@ -238,7 +264,8 @@ export default function OracleInteractionPage() {
     abi: OracleAbi,
     functionName: 'unlockedTokens',
     args: userAddress ? [userAddress] : undefined,
-    query: { enabled: !!oracleAddress && !!userAddress && !oracle?.isComposed }
+    chainId: readChainId,
+    query: { enabled: !!oracleAddress && !!userAddress && !!readChainId && !oracle?.isComposed }
   })
 
   // Read user's deposit timestamp
@@ -247,7 +274,8 @@ export default function OracleInteractionPage() {
     abi: OracleAbi,
     functionName: 'depositTimestamp',
     args: userAddress ? [userAddress] : undefined,
-    query: { enabled: !!oracleAddress && !!userAddress && !oracle?.isComposed }
+    chainId: readChainId,
+    query: { enabled: !!oracleAddress && !!userAddress && !!readChainId && !oracle?.isComposed }
   })
 
   // Read user's last operation timestamp
@@ -256,14 +284,16 @@ export default function OracleInteractionPage() {
     abi: OracleAbi,
     functionName: 'lastOperationTimestamp',
     args: userAddress ? [userAddress] : undefined,
-    query: { enabled: !!oracleAddress && !!userAddress && !oracle?.isComposed }
+    chainId: readChainId,
+    query: { enabled: !!oracleAddress && !!userAddress && !!readChainId && !oracle?.isComposed }
   })
 
   const { data: lastUpdatedData } = useReadContract({
     address: oracleAddress || undefined,
     abi: OracleAbi,
     functionName: 'lastUpdated',
-    query: { enabled: !!oracleAddress && !oracle?.isComposed }
+    chainId: readChainId,
+    query: { enabled: !!oracleAddress && !!readChainId && !oracle?.isComposed }
   })
 
   // Read oracle configuration parameters
@@ -271,42 +301,48 @@ export default function OracleInteractionPage() {
     address: oracleAddress || undefined,
     abi: OracleAbi,
     functionName: 'REWARD_BPS',
-    query: { enabled: !!oracleAddress && !oracle?.isComposed }
+    chainId: readChainId,
+    query: { enabled: !!oracleAddress && !!readChainId && !oracle?.isComposed }
   })
 
   const { data: halfLifeSecondsData } = useReadContract({
     address: oracleAddress || undefined,
     abi: OracleAbi,
     functionName: 'HALF_LIFE_SECONDS',
-    query: { enabled: !!oracleAddress && !oracle?.isComposed }
+    chainId: readChainId,
+    query: { enabled: !!oracleAddress && !!readChainId && !oracle?.isComposed }
   })
 
   const { data: quorumData } = useReadContract({
     address: oracleAddress || undefined,
     abi: OracleAbi,
     functionName: 'Q',
-    query: { enabled: !!oracleAddress && !oracle?.isComposed }
+    chainId: readChainId,
+    query: { enabled: !!oracleAddress && !!readChainId && !oracle?.isComposed }
   })
 
   const { data: operationLockingPeriodData } = useReadContract({
     address: oracleAddress || undefined,
     abi: OracleAbi,
     functionName: 'DEPOSIT_LOCKING_PERIOD',
-    query: { enabled: !!oracleAddress && !oracle?.isComposed }
+    chainId: readChainId,
+    query: { enabled: !!oracleAddress && !!readChainId && !oracle?.isComposed }
   })
 
   const { data: withdrawalLockingPeriodData } = useReadContract({
     address: oracleAddress || undefined,
     abi: OracleAbi,
     functionName: 'WITHDRAWAL_LOCKING_PERIOD',
-    query: { enabled: !!oracleAddress && !oracle?.isComposed }
+    chainId: readChainId,
+    query: { enabled: !!oracleAddress && !!readChainId && !oracle?.isComposed }
   })
 
   const { data: gammaData } = useReadContract({
     address: oracleAddress || undefined,
     abi: OracleAbi,
     functionName: 'GAMMA',
-    query: { enabled: !!oracleAddress && !oracle?.isComposed }
+    chainId: readChainId,
+    query: { enabled: !!oracleAddress && !!readChainId && !oracle?.isComposed }
   })
 
   // Read current oracle values for display (using view functions or public variables)
@@ -318,7 +354,8 @@ export default function OracleInteractionPage() {
     address: oracleAddress || undefined,
     abi: OracleAbi,
     functionName: 'getPriceHistoryLength',
-    query: { enabled: !!oracleAddress && !oracle?.isComposed }
+    chainId: readChainId,
+    query: { enabled: !!oracleAddress && !!readChainId && !oracle?.isComposed }
   })
 
   const priceHistoryRangeArgs = useMemo(() => {
@@ -344,8 +381,9 @@ export default function OracleInteractionPage() {
     abi: OracleAbi,
     functionName: 'getPriceHistoryRange',
     args: priceHistoryRangeArgs,
+    chainId: readChainId,
     query: { 
-      enabled: !!oracleAddress && !!priceHistoryRangeArgs && !oracle?.isComposed
+      enabled: !!oracleAddress && !!priceHistoryRangeArgs && !!readChainId && !oracle?.isComposed
     }
   })
 
@@ -354,7 +392,8 @@ export default function OracleInteractionPage() {
     address: (oracle?.feedA as `0x${string}`) || undefined,
     abi: OracleAbi,
     functionName: 'getPriceHistoryLength',
-    query: { enabled: !!oracle?.isComposed && !!oracle?.feedA }
+    chainId: readChainId,
+    query: { enabled: !!oracle?.isComposed && !!oracle?.feedA && !!readChainId }
   })
 
   const priceHistoryRangeArgsA = useMemo(() => {
@@ -373,7 +412,8 @@ export default function OracleInteractionPage() {
     abi: OracleAbi,
     functionName: 'getPriceHistoryRange',
     args: priceHistoryRangeArgsA,
-    query: { enabled: !!oracle?.isComposed && !!oracle?.feedA && !!priceHistoryRangeArgsA }
+    chainId: readChainId,
+    query: { enabled: !!oracle?.isComposed && !!oracle?.feedA && !!priceHistoryRangeArgsA && !!readChainId }
   })
 
   // Parent feed B reads
@@ -381,7 +421,8 @@ export default function OracleInteractionPage() {
     address: (oracle?.feedB as `0x${string}`) || undefined,
     abi: OracleAbi,
     functionName: 'getPriceHistoryLength',
-    query: { enabled: !!oracle?.isComposed && !!oracle?.feedB }
+    chainId: readChainId,
+    query: { enabled: !!oracle?.isComposed && !!oracle?.feedB && !!readChainId }
   })
 
   const priceHistoryRangeArgsB = useMemo(() => {
@@ -400,7 +441,8 @@ export default function OracleInteractionPage() {
     abi: OracleAbi,
     functionName: 'getPriceHistoryRange',
     args: priceHistoryRangeArgsB,
-    query: { enabled: !!oracle?.isComposed && !!oracle?.feedB && !!priceHistoryRangeArgsB }
+    chainId: readChainId,
+    query: { enabled: !!oracle?.isComposed && !!oracle?.feedB && !!priceHistoryRangeArgsB && !!readChainId }
   })
 
   useEffect(() => {
@@ -499,7 +541,8 @@ export default function OracleInteractionPage() {
     abi: erc20Abi,
     functionName: 'balanceOf',
     args: userAddress ? [userAddress] : undefined,
-    query: { enabled: !!weightTokenAddress && !!userAddress }
+    chainId: readChainId,
+    query: { enabled: !!weightTokenAddress && !!userAddress && !!readChainId }
   })
 
   const { data: tokenAllowanceData } = useReadContract({
@@ -507,7 +550,8 @@ export default function OracleInteractionPage() {
     abi: erc20Abi,
     functionName: 'allowance',
     args: userAddress && oracleAddress ? [userAddress, oracleAddress] : undefined,
-    query: { enabled: !!weightTokenAddress && !!userAddress && !!oracleAddress }
+    chainId: readChainId,
+    query: { enabled: !!weightTokenAddress && !!userAddress && !!oracleAddress && !!readChainId }
   })
 
   const weightTokenSymbol = useMemo(() => (weightTokenSymbolData ? String(weightTokenSymbolData) : "WEIGHT"), [weightTokenSymbolData])
@@ -718,6 +762,37 @@ export default function OracleInteractionPage() {
     }
   }, [contractError, toast])
 
+  const promptNetworkSwitch = () => {
+    if (targetChain) {
+      toast({
+        title: "Wrong Network Connected",
+        description: `Switch your wallet to ${targetChainName} (chain ${chainId}) to perform write actions.`,
+        variant: "destructive",
+        action: (
+          <ToastAction
+            altText={`Switch to ${targetChainName}`}
+            onClick={() => {
+              if (!isSwitchingChain) {
+                switchChain({ chainId: targetChain.id })
+              }
+            }}
+          >
+            {isSwitchingChain ? "Switching..." : "Switch"}
+          </ToastAction>
+        ),
+      })
+      if (!isSwitchingChain) {
+        switchChain({ chainId: targetChain.id })
+      }
+    } else {
+      toast({
+        title: "Wrong Network Connected",
+        description: `This network is not configured for automatic switching. Please select chain ${chainId} in your wallet.`,
+        variant: "destructive",
+      })
+    }
+  }
+
   const handleSubmitValue = async () => {
     if (!isConnected || !userAddress) {
       toast({
@@ -725,6 +800,11 @@ export default function OracleInteractionPage() {
         description: "Please connect your wallet to submit values.",
         variant: "destructive",
       })
+      return
+    }
+
+    if (isWrongNetwork) {
+      promptNetworkSwitch()
       return
     }
 
@@ -781,6 +861,11 @@ export default function OracleInteractionPage() {
       return
     }
 
+    if (isWrongNetwork) {
+      promptNetworkSwitch()
+      return
+    }
+
     if (!depositAmount || isNaN(parseFloat(depositAmount)) || parseFloat(depositAmount) <= 0) {
       toast({
         title: "Invalid Amount",
@@ -823,6 +908,11 @@ export default function OracleInteractionPage() {
         description: "Please connect your wallet to deposit tokens.",
         variant: "destructive",
       })
+      return
+    }
+
+    if (isWrongNetwork) {
+      promptNetworkSwitch()
       return
     }
 
@@ -882,6 +972,11 @@ export default function OracleInteractionPage() {
       return
     }
 
+    if (isWrongNetwork) {
+      promptNetworkSwitch()
+      return
+    }
+
     if (!withdrawAmount || isNaN(parseFloat(withdrawAmount)) || parseFloat(withdrawAmount) <= 0) {
       toast({
         title: "Invalid Amount",
@@ -932,6 +1027,11 @@ export default function OracleInteractionPage() {
         description: "Please connect your wallet to vote.",
         variant: "destructive",
       })
+      return
+    }
+
+    if (isWrongNetwork) {
+      promptNetworkSwitch()
       return
     }
 
@@ -986,6 +1086,11 @@ export default function OracleInteractionPage() {
       return
     }
 
+    if (isWrongNetwork) {
+      promptNetworkSwitch()
+      return
+    }
+
     if (!voteTarget || !isHexAddress(voteTarget)) {
       toast({
         title: "Invalid Address",
@@ -1034,6 +1139,11 @@ export default function OracleInteractionPage() {
         description: "Please connect your wallet to update vote weights.",
         variant: "destructive",
       })
+      return
+    }
+
+    if (isWrongNetwork) {
+      promptNetworkSwitch()
       return
     }
 
@@ -1322,7 +1432,50 @@ export default function OracleInteractionPage() {
 
         {/* Content Modules Grid */}
         <div className="max-w-7xl mx-auto space-y-8">
-          
+          {isWrongNetwork && (
+            <div
+              role="status"
+              className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 sm:px-6 backdrop-blur-md flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            >
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+                <div className="space-y-1 text-left">
+                  <p className="text-sm font-medium text-amber-300">
+                    Wrong network connected ({connectedChainName}, chain {connectedChainId})
+                  </p>
+                  <p className="text-xs text-zinc-300">
+                    {targetChain
+                      ? `You can still view public oracle information, but contract write actions require switching your wallet to ${targetChainName} (chain ${chainId}).`
+                      : `You can still view public oracle information, but contract write actions require chain ${chainId}. This network is not configured for automatic switching; please switch manually in your wallet.`}
+                  </p>
+                  {switchChainError && (
+                    <p role="alert" className="text-xs text-red-400 pt-1">
+                      {switchChainError.message}
+                    </p>
+                  )}
+                </div>
+              </div>
+              {targetChain && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => switchChain({ chainId: targetChain.id })}
+                  disabled={isSwitchingChain}
+                  className="bg-amber-400 text-zinc-950 hover:bg-amber-300 font-mono text-xs font-semibold shrink-0"
+                >
+                  {isSwitchingChain ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 mr-2 animate-spin" />
+                      Switching network...
+                    </>
+                  ) : (
+                    `Switch to ${targetChainName}`
+                  )}
+                </Button>
+              )}
+            </div>
+          )}
+
           {/* Value Chart Section */}
           <div className="bg-zinc-950/70 border border-white/10 rounded-3xl p-6 sm:p-8 backdrop-blur-md shadow-2xl transition-all duration-300 hover:border-white/20 space-y-4">
             <div className="flex items-center gap-2 pb-2 border-b border-white/5">
