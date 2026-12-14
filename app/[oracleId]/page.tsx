@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import InteractionClient from './InteractionClient'
+import OracleGate from './OracleGate'
 import { Suspense } from 'react'
 import ParticleBackground from "@/components/ParticleBackground"
 
@@ -16,7 +16,7 @@ export default function OraclePage() {
       <ParticleBackground />
 
       <Suspense fallback={<OracleDetailsSkeleton />}>
-        <InteractionClient />
+        <OracleGate />
       </Suspense>
     </div>
   )

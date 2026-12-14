@@ -489,3 +489,52 @@ export function useOracle(oracleAddress: string, targetChainId?: number) {
     },
   }
 }
+
+export type FactoryOracleStatus = 'checking' | 'verified' | 'not-verified' | 'no-factory' | 'error'
+
+// Checks that an address was created by this app's oracle factories on the given chain.
+export function useFactoryOracleStatus(oracleAddress: string, chainId: number) {
+  const config = useConfig()
+  const target = oracleAddress.toLowerCase()
+  const key = `${chainId}:${target}`
+  const [result, setResult] = useState<{ key: string; status: FactoryOracleStatus }>({ key: '', status: 'checking' })
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    const factoryAddress = OracleFactories[chainId]
+    const composedFactoryAddress = ComposedOracleFactories[chainId]
+    if (!factoryAddress && !composedFactoryAddress) {
+      setResult({ key, status: 'no-factory' })
+      return
+    }
+
+    let cancelled = false
+    setResult({ key, status: 'checking' })
+    const readChainId = chainId as (typeof config)['chains'][number]['id']
+
+    Promise.allSettled([
+      factoryAddress
+        ? readContract(config, { address: factoryAddress, abi: OracleFactoryAbi, functionName: 'allOracles', chainId: readChainId })
+        : Promise.resolve([]),
+      composedFactoryAddress
+        ? readContract(config, { address: composedFactoryAddress, abi: ComposedOracleFactoryAbi, functionName: 'allComposedOracles', chainId: readChainId })
+        : Promise.resolve([]),
+    ]).then((reads) => {
+      if (cancelled) return
+      const found = reads.some(
+        (read) => read.status === 'fulfilled' && read.value.some((info) => info.oracle.toLowerCase() === target)
+      )
+      const failed = reads.some((read) => read.status === 'rejected')
+      setResult({ key, status: found ? 'verified' : failed ? 'error' : 'not-verified' })
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [config, key, target, chainId, attempt])
+
+  return {
+    status: result.key === key ? result.status : 'checking',
+    retry: () => setAttempt((n) => n + 1),
+  }
+}
