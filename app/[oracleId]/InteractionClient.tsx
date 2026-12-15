@@ -139,7 +139,6 @@ export default function OracleInteractionPage() {
   // Oracle configuration display values
   const [rewardRate, setRewardRate] = useState<string>("Loading...")
   const [halfLifeSeconds, setHalfLifeSeconds] = useState<string>("Loading...")
-  const [quorumPercentage, setQuorumPercentage] = useState<string>("Loading...")
   const [operationLockPeriod, setOperationLockPeriod] = useState<string>("Loading...")
   const [withdrawalLockPeriod, setWithdrawalLockPeriod] = useState<string>("Loading...")
   const [gammaValue, setGammaValue] = useState<string>("Loading...")
@@ -287,6 +286,9 @@ export default function OracleInteractionPage() {
     functionName: 'Q',
     query: { enabled: !!oracleAddress && !oracle?.isComposed }
   })
+
+  // Q uses a 100,000 denominator, so one unit is 0.001 percentage points.
+  const quorumPercentage = quorumData == null ? "Loading..." : `${formatUnits(quorumData as bigint, 3)}%`
 
   const { data: operationLockingPeriodData } = useReadContract({
     address: oracleAddress || undefined,
@@ -601,10 +603,6 @@ export default function OracleInteractionPage() {
       const halfLife = Number(halfLifeSecondsData as bigint)
       setHalfLifeSeconds(`${halfLife}s`)
     }
-    if (quorumData) {
-      const quorum = Number(quorumData as bigint)
-      setQuorumPercentage(`${(quorum / 100).toFixed(1)}%`) // Convert from basis points to percentage
-    }
     if (operationLockingPeriodData) {
       const operationLock = Number(operationLockingPeriodData as bigint)
       setOperationLockPeriod(`${operationLock}s`)
@@ -628,7 +626,7 @@ export default function OracleInteractionPage() {
       setLastOperationTimestamp(formatUtcDateTimeString(timestamp))
     }
 
-  }, [lockedTokensData, unlockedTokensData, userTokenBalanceData, tokenAllowanceData, formatTokenAmount, weightTokenDecimals, lastUpdatedData, rewardData, halfLifeSecondsData, quorumData, operationLockingPeriodData, withdrawalLockingPeriodData, gammaData, depositTimestampData, lastOperationTimestampData])
+  }, [lockedTokensData, unlockedTokensData, userTokenBalanceData, tokenAllowanceData, formatTokenAmount, weightTokenDecimals, lastUpdatedData, rewardData, halfLifeSecondsData, operationLockingPeriodData, withdrawalLockingPeriodData, gammaData, depositTimestampData, lastOperationTimestampData])
 
   // Early validation before calling the hook
   if (!oracleAddress || !chainIdValid) {
