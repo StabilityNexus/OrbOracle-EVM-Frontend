@@ -51,6 +51,8 @@ export interface Oracle {
   operation?: number
   invertResult?: boolean
   defaultSampleSize?: bigint
+  // The chain this oracle is on
+  chainId: number
 }
 
 export function useOracles() {
@@ -248,7 +250,7 @@ export function useOracles() {
           }
         })
 
-        setOracles([...baseOraclesList, ...enhancedComposedOracles])
+        setOracles([...baseOraclesList, ...enhancedComposedOracles].map((oracle) => ({ ...oracle, chainId: activeChainId })))
       } catch (err) {
         console.error('Error fetching oracles:', err)
         setError('Failed to fetch oracles from contract')
@@ -392,6 +394,7 @@ export function useOracle(oracleAddress: string, targetChainId?: number) {
           const combinedName = `${nameA} ${opSymbol} ${nameB}`
           setOracle({
             id: oracleAddress,
+            chainId: effectiveChainId,
             name: combinedName,
             description: (description && String(description).trim()) || `${combinedName} Price Feed`,
             address: oracleAddress,
@@ -438,6 +441,7 @@ export function useOracle(oracleAddress: string, targetChainId?: number) {
 
           setOracle({
             id: oracleAddress,
+            chainId: effectiveChainId,
             name: name as string,
             description: description as string,
             address: oracleAddress,
@@ -458,6 +462,7 @@ export function useOracle(oracleAddress: string, targetChainId?: number) {
         setError('Failed to fetch oracle details')
         setOracle({
           id: oracleAddress,
+          chainId: effectiveChainId,
           name: 'Unknown Oracle',
           description: 'Failed to load details',
           address: oracleAddress,
@@ -487,5 +492,84 @@ export function useOracle(oracleAddress: string, targetChainId?: number) {
       setLoading(true)
       setError(null)
     },
+  }
+}
+
+export type FactoryOracleStatus = 'checking' | 'verified' | 'not-verified' | 'no-factory' | 'error'
+
+const FACTORY_READ_TIMEOUT_MS = 10_000
+
+// Rejects if the read takes longer than ms, so a stalled RPC shows a retry instead of a long spinner.
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Read timed out after ${ms} ms`)), ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (err) => {
+        clearTimeout(timer)
+        reject(err)
+      }
+    )
+  })
+}
+
+// Checks that an address was created by this app's oracle factories on the given chain.
+export function useFactoryOracleStatus(oracleAddress: string, chainId: number) {
+  const config = useConfig()
+  const target = oracleAddress.toLowerCase()
+  const key = `${chainId}:${target}`
+  const [result, setResult] = useState<{ key: string; status: FactoryOracleStatus }>({ key: '', status: 'checking' })
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    const factoryAddress = OracleFactories[chainId]
+    const composedFactoryAddress = ComposedOracleFactories[chainId]
+    if (!factoryAddress && !composedFactoryAddress) {
+      setResult({ key, status: 'no-factory' })
+      return
+    }
+
+    let cancelled = false
+    setResult({ key, status: 'checking' })
+    const readChainId = chainId as (typeof config)['chains'][number]['id']
+
+    Promise.allSettled([
+      factoryAddress
+        ? withTimeout(
+            readContract(config, { address: factoryAddress, abi: OracleFactoryAbi, functionName: 'allOracles', chainId: readChainId }),
+            FACTORY_READ_TIMEOUT_MS
+          )
+        : Promise.resolve([]),
+      composedFactoryAddress
+        ? withTimeout(
+            readContract(config, {
+              address: composedFactoryAddress,
+              abi: ComposedOracleFactoryAbi,
+              functionName: 'allComposedOracles',
+              chainId: readChainId,
+            }),
+            FACTORY_READ_TIMEOUT_MS
+          )
+        : Promise.resolve([]),
+    ]).then((reads) => {
+      if (cancelled) return
+      const found = reads.some(
+        (read) => read.status === 'fulfilled' && read.value.some((info) => info.oracle.toLowerCase() === target)
+      )
+      const failed = reads.some((read) => read.status === 'rejected')
+      setResult({ key, status: found ? 'verified' : failed ? 'error' : 'not-verified' })
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [config, key, target, chainId, attempt])
+
+  return {
+    status: result.key === key ? result.status : 'checking',
+    retry: () => setAttempt((n) => n + 1),
   }
 }
