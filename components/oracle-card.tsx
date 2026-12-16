@@ -2,18 +2,15 @@
 
 import Link from "next/link"
 import { ArrowUpRight } from "lucide-react"
-import { useChainId } from "wagmi"
-import { Oracle } from "@/hooks/useOracles"
+import type { Oracle } from "@/hooks/useOracles"
 
 interface OracleCardProps {
   oracle: Oracle
 }
 
 export function OracleCard({ oracle }: OracleCardProps) {
-  const chainId = useChainId()
-  
   // Construct the proper URL with oracle address and chainId
-  const oracleUrl = `/o?chainId=${chainId}&oracle=${oracle.address}`
+  const oracleUrl = `/o?chainId=${oracle.chainId}&oracle=${oracle.address}`
   
   return (
     <Link href={oracleUrl} className="group block">

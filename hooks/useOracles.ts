@@ -51,6 +51,8 @@ export interface Oracle {
   operation?: number
   invertResult?: boolean
   defaultSampleSize?: bigint
+  // The chain this oracle is on
+  chainId: number
 }
 
 export function useOracles() {
@@ -248,7 +250,7 @@ export function useOracles() {
           }
         })
 
-        setOracles([...baseOraclesList, ...enhancedComposedOracles])
+        setOracles([...baseOraclesList, ...enhancedComposedOracles].map((oracle) => ({ ...oracle, chainId: activeChainId })))
       } catch (err) {
         console.error('Error fetching oracles:', err)
         setError('Failed to fetch oracles from contract')
@@ -392,6 +394,7 @@ export function useOracle(oracleAddress: string, targetChainId?: number) {
           const combinedName = `${nameA} ${opSymbol} ${nameB}`
           setOracle({
             id: oracleAddress,
+            chainId: effectiveChainId,
             name: combinedName,
             description: (description && String(description).trim()) || `${combinedName} Price Feed`,
             address: oracleAddress,
@@ -438,6 +441,7 @@ export function useOracle(oracleAddress: string, targetChainId?: number) {
 
           setOracle({
             id: oracleAddress,
+            chainId: effectiveChainId,
             name: name as string,
             description: description as string,
             address: oracleAddress,
@@ -458,6 +462,7 @@ export function useOracle(oracleAddress: string, targetChainId?: number) {
         setError('Failed to fetch oracle details')
         setOracle({
           id: oracleAddress,
+          chainId: effectiveChainId,
           name: 'Unknown Oracle',
           description: 'Failed to load details',
           address: oracleAddress,
@@ -492,6 +497,25 @@ export function useOracle(oracleAddress: string, targetChainId?: number) {
 
 export type FactoryOracleStatus = 'checking' | 'verified' | 'not-verified' | 'no-factory' | 'error'
 
+const FACTORY_READ_TIMEOUT_MS = 10_000
+
+// Rejects if the read takes longer than ms, so a stalled RPC shows a retry instead of a long spinner.
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Read timed out after ${ms} ms`)), ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (err) => {
+        clearTimeout(timer)
+        reject(err)
+      }
+    )
+  })
+}
+
 // Checks that an address was created by this app's oracle factories on the given chain.
 export function useFactoryOracleStatus(oracleAddress: string, chainId: number) {
   const config = useConfig()
@@ -514,10 +538,21 @@ export function useFactoryOracleStatus(oracleAddress: string, chainId: number) {
 
     Promise.allSettled([
       factoryAddress
-        ? readContract(config, { address: factoryAddress, abi: OracleFactoryAbi, functionName: 'allOracles', chainId: readChainId })
+        ? withTimeout(
+            readContract(config, { address: factoryAddress, abi: OracleFactoryAbi, functionName: 'allOracles', chainId: readChainId }),
+            FACTORY_READ_TIMEOUT_MS
+          )
         : Promise.resolve([]),
       composedFactoryAddress
-        ? readContract(config, { address: composedFactoryAddress, abi: ComposedOracleFactoryAbi, functionName: 'allComposedOracles', chainId: readChainId })
+        ? withTimeout(
+            readContract(config, {
+              address: composedFactoryAddress,
+              abi: ComposedOracleFactoryAbi,
+              functionName: 'allComposedOracles',
+              chainId: readChainId,
+            }),
+            FACTORY_READ_TIMEOUT_MS
+          )
         : Promise.resolve([]),
     ]).then((reads) => {
       if (cancelled) return
