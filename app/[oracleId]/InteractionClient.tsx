@@ -593,11 +593,11 @@ export default function OracleInteractionPage() {
     }
 
     // Update oracle configuration values
-    if (rewardData) {
+    if (rewardData !== undefined) {
       const reward = Number(rewardData as bigint)
       setRewardRate(`${(reward / 1000).toFixed(3)}%`) // Convert from basis points to percentage 
     }
-    if (halfLifeSecondsData) {
+    if (halfLifeSecondsData !== undefined) {
       const halfLife = Number(halfLifeSecondsData as bigint)
       setHalfLifeSeconds(`${halfLife}s`)
     }
@@ -605,15 +605,15 @@ export default function OracleInteractionPage() {
       const quorum = Number(quorumData as bigint)
       setQuorumPercentage(`${(quorum / 100).toFixed(1)}%`) // Convert from basis points to percentage
     }
-    if (operationLockingPeriodData) {
+    if (operationLockingPeriodData !== undefined) {
       const operationLock = Number(operationLockingPeriodData as bigint)
       setOperationLockPeriod(`${operationLock}s`)
     }
-    if (withdrawalLockingPeriodData) {
+    if (withdrawalLockingPeriodData !== undefined) {
       const withdrawalLock = Number(withdrawalLockingPeriodData as bigint)
       setWithdrawalLockPeriod(`${withdrawalLock}s`)
     }
-    if (gammaData) {
+    if (gammaData !== undefined) {
       const gamma = Number(gammaData as bigint)
       setGammaValue(`${gamma}s`)
     }
